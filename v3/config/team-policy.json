@@ -1,0 +1,10 @@
+{
+  "max_file_lines": 300,
+  "max_function_lines": 50,
+  "naming_convention": "snake_case",
+  "required_docstrings": true,
+  "max_cyclomatic_complexity": 10,
+  "required_type_hints": true,
+  "indent_size": 4,
+  "max_line_length": 88
+}

@@ -1,0 +1,48 @@
+# Code Quality Assurance Policies
+# Define your team's coding standards and rules here
+
+code_structure:
+  max_file_lines: 250
+  max_function_lines: 100
+  max_function_parameters: 5
+  max_class_methods: 15
+
+code_quality:
+  require_docstrings: true
+  require_type_hints: false  # Set to true for stricter typing
+  allow_unused_variables: false
+  allow_unused_parameters: false
+  max_complexity: 10  # Cyclomatic complexity
+
+security:
+  check_hardcoded_secrets: true
+  check_sql_injection: true
+  check_path_traversal: true
+  check_unsafe_imports: true
+
+performance:
+  check_unnecessary_loops: true
+  check_redundant_api_calls: true
+  check_memory_leaks: false  # Advanced analysis
+
+best_practices:
+  enforce_naming_conventions: true
+  check_error_handling: true
+  require_input_validation: true
+  avoid_global_variables: true
+
+# Custom rules (natural language that gets converted to prompts)
+custom_rules:
+  - "Functions should have clear, descriptive names"
+  - "Avoid deep nesting (more than 3 levels)"
+  - "Use list comprehensions instead of simple loops where appropriate"
+  - "Handle exceptions appropriately, don't use bare except clauses"
+
+# Severity levels for different violations
+severity:
+  max_file_lines: "warning"
+  max_function_lines: "error" 
+  unused_parameters: "warning"
+  hardcoded_secrets: "critical"
+  sql_injection: "critical"
+  missing_error_handling: "warning"
