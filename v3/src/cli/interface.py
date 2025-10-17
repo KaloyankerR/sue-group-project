@@ -85,7 +85,8 @@ class CodeAnalysisCLI:
         colored_print("  4. View team policy", Colors.INFO)
         colored_print("  5. Edit team policy", Colors.INFO)
         colored_print("  6. View conversation history", Colors.INFO)
-        colored_print("  7. Exit", Colors.INFO)
+        colored_print("  7. Toggle streaming", Colors.INFO)
+        colored_print("  8. Exit", Colors.INFO)
         print()
     
     def refresh_display(self):
@@ -98,7 +99,8 @@ class CodeAnalysisCLI:
             print_warning("Ollama not detected. Make sure it's running on http://localhost:11434")
             colored_print("   Download from: https://ollama.ai", Colors.MUTED)
         else:
-            print_success(f"Ollama available (model: {self.llm_client.model})")
+            streaming_status = "enabled" if self.llm_client.enable_streaming else "disabled"
+            print_success(f"Ollama available (model: {self.llm_client.model}, streaming: {streaming_status})")
             if self.llm_client.installed_models:
                 print_info(f"Available models: {', '.join(self.llm_client.installed_models)}")
         
@@ -442,6 +444,23 @@ class CodeAnalysisCLI:
         
         input("\nPress Enter to continue...")
     
+    def toggle_streaming(self):
+        """Toggle streaming on/off"""
+        print_header("🔄 Toggle Streaming")
+        
+        current_status = "enabled" if self.llm_client.enable_streaming else "disabled"
+        colored_print(f"Current streaming status: {current_status}", Colors.INFO)
+        
+        new_status = self.llm_client.toggle_streaming()
+        status_text = "enabled" if new_status else "disabled"
+        
+        if new_status:
+            print_success(f"Streaming {status_text}! Responses will now stream in real-time.")
+        else:
+            print_info(f"Streaming {status_text}! Responses will be generated all at once.")
+        
+        input("\nPress Enter to continue...")
+    
     def run(self):
         """Main CLI loop with refreshing menu"""
         # Initial setup
@@ -449,7 +468,7 @@ class CodeAnalysisCLI:
         
         while self.running:
             self.print_menu()
-            choice = input("👉 Select option (1-7): ").strip()
+            choice = input("👉 Select option (1-8): ").strip()
             
             if choice == "1":
                 self.analyze_file()
@@ -470,9 +489,12 @@ class CodeAnalysisCLI:
                 self.view_history()
                 self.refresh_display()
             elif choice == "7":
+                self.toggle_streaming()
+                self.refresh_display()
+            elif choice == "8":
                 colored_print("\n👋 Goodbye!", Colors.HIGHLIGHT)
                 self.running = False
             else:
-                print_error("Invalid option. Please select 1-7.")
+                print_error("Invalid option. Please select 1-8.")
                 input("Press Enter to continue...")
                 self.refresh_display()

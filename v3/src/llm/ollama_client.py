@@ -10,8 +10,9 @@ from typing import List
 class OllamaLLMClient:
     """Enhanced client for self-hosted Ollama LLM"""
     
-    def __init__(self, model: str = None, base_url: str = "http://localhost:11434"):
+    def __init__(self, model: str = None, base_url: str = "http://localhost:11434", enable_streaming: bool = True):
         self.base_url = base_url
+        self.enable_streaming = enable_streaming
         self.available = self._check_availability()
         self.installed_models = self._get_installed_models() if self.available else []
         # Auto-detect the first available model if no model specified
@@ -52,9 +53,9 @@ class OllamaLLMClient:
             pass
         return []
     
-    def generate_response(self, prompt: str, max_tokens: int = 500) -> str:
+    def generate_response(self, prompt: str, max_tokens: int = 500, stream: bool = True) -> str:
         """
-        Generate response using Ollama with improved error handling
+        Generate response using Ollama with streaming support
         """
         if not self.available:
             return self._generate_fallback_response(prompt)
@@ -65,6 +66,79 @@ class OllamaLLMClient:
             print(f"⚠️  Model '{self.model}' not found. Using '{available_model}' instead.")
             self.model = available_model
         
+        if stream and self.enable_streaming:
+            return self._generate_streaming_response(prompt, max_tokens)
+        else:
+            return self._generate_non_streaming_response(prompt, max_tokens)
+    
+    def _generate_streaming_response(self, prompt: str, max_tokens: int) -> str:
+        """Generate streaming response from Ollama"""
+        try:
+            import requests
+            payload = {
+                "model": self.model,
+                "prompt": prompt,
+                "stream": True,
+                "options": {
+                    "temperature": 0.7,
+                    "top_p": 0.9,
+                    "max_tokens": max_tokens
+                }
+            }
+            
+            print("🤖 Generating response...")
+            full_response = ""
+            
+            with requests.post(
+                f"{self.base_url}/api/generate",
+                json=payload,
+                stream=True,
+                timeout=120
+            ) as response:
+                if response.status_code == 200:
+                    for line in response.iter_lines():
+                        if line:
+                            try:
+                                data = line.decode('utf-8')
+                                if data.strip():
+                                    # Parse the streaming response
+                                    import json
+                                    chunk = json.loads(data)
+                                    if 'response' in chunk:
+                                        chunk_text = chunk['response']
+                                        print(chunk_text, end='', flush=True)
+                                        full_response += chunk_text
+                                    
+                                    # Check if this is the final chunk
+                                    if chunk.get('done', False):
+                                        break
+                            except json.JSONDecodeError:
+                                continue
+                            except Exception as e:
+                                print(f"\n⚠️  Error parsing streaming response: {e}")
+                                break
+                    
+                    print()  # New line after streaming
+                    return full_response
+                else:
+                    print(f"⚠️  Ollama API error: {response.status_code}")
+                    return self._generate_fallback_response(prompt)
+                    
+        except ImportError:
+            # Fallback to curl if requests not available
+            return self._generate_response_curl(prompt, max_tokens)
+        except requests.exceptions.Timeout:
+            print(f"\n⚠️  Ollama timeout: Request took longer than 2 minutes. Using fallback response.")
+            return self._generate_fallback_response(prompt)
+        except requests.exceptions.ConnectionError:
+            print(f"\n⚠️  Ollama connection error: Cannot connect to {self.base_url}. Using fallback response.")
+            return self._generate_fallback_response(prompt)
+        except Exception as e:
+            print(f"\n⚠️  Ollama error: {e}")
+            return self._generate_fallback_response(prompt)
+    
+    def _generate_non_streaming_response(self, prompt: str, max_tokens: int) -> str:
+        """Generate non-streaming response from Ollama (fallback)"""
         try:
             import requests
             payload = {
@@ -81,7 +155,7 @@ class OllamaLLMClient:
             response = requests.post(
                 f"{self.base_url}/api/generate",
                 json=payload,
-                timeout=120  # Increased timeout to 2 minutes
+                timeout=120
             )
             
             if response.status_code == 200:
@@ -92,7 +166,6 @@ class OllamaLLMClient:
                 return self._generate_fallback_response(prompt)
                 
         except ImportError:
-            # Fallback to curl if requests not available
             return self._generate_response_curl(prompt, max_tokens)
         except requests.exceptions.Timeout:
             print(f"⚠️  Ollama timeout: Request took longer than 2 minutes. Using fallback response.")
@@ -136,8 +209,17 @@ class OllamaLLMClient:
             "current_model": self.model,
             "available_models": self.installed_models,
             "ollama_available": self.available,
-            "base_url": self.base_url
+            "base_url": self.base_url,
+            "streaming_enabled": self.enable_streaming
         }
+    
+    def toggle_streaming(self, enabled: bool = None) -> bool:
+        """Toggle streaming on/off"""
+        if enabled is not None:
+            self.enable_streaming = enabled
+        else:
+            self.enable_streaming = not self.enable_streaming
+        return self.enable_streaming
     
     def _generate_fallback_response(self, prompt: str) -> str:
         """Generate a rule-based fallback response when Ollama is not available"""

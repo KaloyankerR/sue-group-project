@@ -55,7 +55,7 @@ class CodeAnalysisAgent:
         
         return results
     
-    def synthesize_response(self, results: Dict, user_query: str) -> str:
+    def synthesize_response(self, results: Dict, user_query: str, stream: bool = True) -> str:
         """Use LLM to synthesize results into detailed response with code blocks"""
         
         # Build detailed context for LLM
@@ -105,8 +105,8 @@ class CodeAnalysisAgent:
         context += "5. Overall code quality assessment\n"
         context += "Format the response in a clear, structured way with proper markdown formatting."
         
-        # Get LLM response
-        response = self.llm_client.generate_response(context)
+        # Get LLM response with streaming
+        response = self.llm_client.generate_response(context, stream=stream)
         
         return response
     
@@ -126,9 +126,9 @@ class CodeAnalysisAgent:
         print("📋 Executing tools:")
         results = self.execute_plan(plan, file_content)
         
-        # Get LLM synthesis
+        # Get LLM synthesis with streaming
         print("🤖 Generating insights with Ollama...")
-        response = self.synthesize_response(results, user_query)
+        response = self.synthesize_response(results, user_query, stream=True)
         
         # Store in memory
         self.memory.append({
