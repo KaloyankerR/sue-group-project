@@ -221,6 +221,38 @@ class OllamaLLMClient:
             self.enable_streaming = not self.enable_streaming
         return self.enable_streaming
     
+    def get_langchain_llm(self):
+        """Get LangChain Ollama LLM instance"""
+        try:
+            from langchain_ollama import OllamaLLM
+            return OllamaLLM(
+                model=self.model,
+                base_url=self.base_url,
+                temperature=0.7,
+                top_p=0.9
+            )
+        except ImportError:
+            # Fallback to basic LLM wrapper if langchain-ollama not available
+            return self._create_basic_llm_wrapper()
+    
+    def _create_basic_llm_wrapper(self):
+        """Create a basic LLM wrapper for LangChain compatibility"""
+        class BasicLLMWrapper:
+            def __init__(self, ollama_client):
+                self.ollama_client = ollama_client
+            
+            def invoke(self, messages, **kwargs):
+                # Convert messages to prompt
+                if isinstance(messages, list):
+                    prompt = "\n".join([msg.content if hasattr(msg, 'content') else str(msg) for msg in messages])
+                else:
+                    prompt = str(messages)
+                
+                response = self.ollama_client.generate_response(prompt, stream=False)
+                return {"content": response}
+        
+        return BasicLLMWrapper(self)
+    
     def _generate_fallback_response(self, prompt: str) -> str:
         """Generate a rule-based fallback response when Ollama is not available"""
         if "code quality" in prompt.lower():

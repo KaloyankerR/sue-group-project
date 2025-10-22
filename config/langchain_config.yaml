@@ -1,0 +1,26 @@
+langchain:
+  enabled: true
+  agents:
+    security:
+      enabled: true
+      priority: high
+    quality:
+      enabled: true
+      priority: medium
+    performance:
+      enabled: false
+      priority: low
+  
+  memory:
+    type: "semantic"
+    vector_store: "chroma"
+    persist_directory: "./memory_db"
+  
+  tools:
+    file_analysis: true
+    policy_compliance: true
+    security_scan: true
+    quality_check: true
+
+
+

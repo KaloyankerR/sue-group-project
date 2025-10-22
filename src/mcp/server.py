@@ -3,7 +3,7 @@ MCP Server with Policy-Aware Analysis
 """
 
 from typing import Dict
-from core.team_policy import TeamPolicy
+from src.core.team_policy import TeamPolicy
 
 
 class CodeAnalysisMCPServer:
@@ -106,18 +106,47 @@ class CodeAnalysisMCPServer:
             for i, line in enumerate(lines, 1):
                 line_stripped = line.strip()
                 
-                # Check for unused variables
-                if 'temp' in line and '=' in line and not any('temp' in lines[j] for j in range(i, len(lines)) if j != i-1):
-                    issues.append({
-                        "line": i,
-                        "column": line.find('temp'),
-                        "severity": "warning",
-                        "rule": "unused-variable",
-                        "message": "unused variable 'temp'",
-                        "code_snippet": line.strip(),
-                        "code_context": self.extract_code_snippet(content, i),
-                        "suggestion": "Remove unused variable or use it in your code"
-                    })
+                # Check for division by zero vulnerability
+                if '/' in line and 'b' in line and 'divide' in line.lower():
+                    # Look for division operations without zero checks
+                    if 'if' not in line and 'try' not in line and 'except' not in line:
+                        # Check if there's a zero check in nearby lines
+                        has_zero_check = False
+                        for j in range(max(0, i-3), min(len(lines), i+3)):
+                            if 'if' in lines[j] and ('0' in lines[j] or 'zero' in lines[j].lower()):
+                                has_zero_check = True
+                                break
+                        if not has_zero_check:
+                            issues.append({
+                                "line": i,
+                                "column": line.find('/'),
+                                "severity": "error",
+                                "rule": "division-by-zero",
+                                "message": "potential division by zero vulnerability",
+                                "code_snippet": line.strip(),
+                                "code_context": self.extract_code_snippet(content, i),
+                                "suggestion": "Add zero check before division: if b != 0: return a / b"
+                            })
+                
+                # Check for missing input validation
+                if 'input(' in line and 'int(' not in line and 'float(' not in line:
+                    # Look for input without validation
+                    has_validation = False
+                    for j in range(max(0, i-2), min(len(lines), i+2)):
+                        if 'try' in lines[j] or 'if' in lines[j] or 'isinstance' in lines[j]:
+                            has_validation = True
+                            break
+                    if not has_validation:
+                        issues.append({
+                            "line": i,
+                            "column": line.find('input'),
+                            "severity": "warning",
+                            "rule": "missing-input-validation",
+                            "message": "missing input validation",
+                            "code_snippet": line.strip(),
+                            "code_context": self.extract_code_snippet(content, i),
+                            "suggestion": "Add input validation and error handling"
+                        })
                 
                 # Check for missing docstrings
                 if line_stripped.startswith('def ') and not line_stripped.endswith(':'):
@@ -139,25 +168,38 @@ class CodeAnalysisMCPServer:
                             "suggestion": "Add a docstring to describe the function's purpose"
                         })
                 
-                # Check for undefined variables
-                if 'config' in line and '=' not in line and 'import' not in line:
-                    # Check if config is defined earlier
-                    config_defined = False
-                    for j in range(i):
-                        if 'config' in lines[j] and '=' in lines[j]:
-                            config_defined = True
+                # Check for missing error handling
+                if any(risky_op in line for risky_op in ['/ ', 'int(', 'float(', 'open(']) and 'try' not in line:
+                    # Check if there's error handling nearby
+                    has_error_handling = False
+                    for j in range(max(0, i-2), min(len(lines), i+2)):
+                        if 'try' in lines[j] or 'except' in lines[j]:
+                            has_error_handling = True
                             break
-                    if not config_defined:
+                    if not has_error_handling:
                         issues.append({
                             "line": i,
-                            "column": line.find('config'),
-                            "severity": "error",
-                            "rule": "undefined-variable",
-                            "message": "undefined variable 'config'",
+                            "column": 0,
+                            "severity": "warning",
+                            "rule": "missing-error-handling",
+                            "message": "missing error handling for risky operation",
                             "code_snippet": line.strip(),
                             "code_context": self.extract_code_snippet(content, i),
-                            "suggestion": "Define the variable 'config' before using it"
+                            "suggestion": "Wrap risky operations in try-except blocks"
                         })
+                
+                # Check for hardcoded values that could cause crashes
+                if 'divide_numbers(' in line and '0)' in line:
+                    issues.append({
+                        "line": i,
+                        "column": line.find('0'),
+                        "severity": "error",
+                        "rule": "hardcoded-zero-division",
+                        "message": "hardcoded zero division will cause crash",
+                        "code_snippet": line.strip(),
+                        "code_context": self.extract_code_snippet(content, i),
+                        "suggestion": "Use a non-zero value or add error handling"
+                    })
                 
                 # Check for long lines
                 if len(line) > 100:

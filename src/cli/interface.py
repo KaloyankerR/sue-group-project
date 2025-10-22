@@ -16,15 +16,22 @@ try:
 except ImportError:
     ENHANCED_CLI = False
 
-from core.team_policy import TeamPolicy
-from llm.ollama_client import OllamaLLMClient
-from mcp.server import CodeAnalysisMCPServer
-from core.agent import CodeAnalysisAgent
-from core.colors import (
+from src.core.team_policy import TeamPolicy
+from src.llm.ollama_client import OllamaLLMClient
+from src.mcp.server import CodeAnalysisMCPServer
+from src.core.agent import CodeAnalysisAgent
+
+# LangChain integration
+try:
+    import langchain
+    LANGCHAIN_AVAILABLE = True
+except ImportError:
+    LANGCHAIN_AVAILABLE = False
+from src.core.colors import (
     Colors, colored_print, print_header, print_success, 
     print_warning, print_error, print_info, print_highlight, print_separator
 )
-from cli.completers import (
+from src.cli.completers import (
     CommandCompleter, InteractiveCommandCompleter, 
     AnalysisQueryCompleter, FileCompleter
 )
@@ -45,6 +52,15 @@ class CodeAnalysisCLI:
         self.agent = CodeAnalysisAgent(self.mcp_server, self.llm_client)
         self.running = True
         
+        # LangChain integration setup
+        self.use_langchain = self._check_langchain_availability()
+        
+        if self.use_langchain:
+            self._setup_langchain_agents()
+        else:
+            # Use existing v3 architecture
+            self._setup_legacy_agents()
+        
         # Enhanced CLI setup
         if ENHANCED_CLI:
             self.console = Console()
@@ -59,6 +75,81 @@ class CodeAnalysisCLI:
                 "analyze", "compliance", "quality", "policy", "history", "help", "exit"
             ]
             self.interactive_completer = InteractiveCommandCompleter()
+    
+    def _check_langchain_availability(self) -> bool:
+        """Check if LangChain is available and properly configured"""
+        return LANGCHAIN_AVAILABLE
+    
+    def _setup_langchain_agents(self):
+        """Setup LangChain multi-agent system"""
+        try:
+            from langchain.tools import create_file_tools, create_quality_tools, create_policy_tools
+            from langchain.agents import MultiAgentCoordinator
+            
+            # Create tools
+            file_tools = create_file_tools(self.mcp_server)
+            quality_tools = create_quality_tools(self.mcp_server)
+            policy_tools = create_policy_tools(self.mcp_server)
+            all_tools = file_tools + quality_tools + policy_tools
+            
+            # Create coordinator
+            self.coordinator = MultiAgentCoordinator(self.llm_client, all_tools)
+            print_success("LangChain multi-agent system initialized")
+        except Exception as e:
+            print_warning(f"LangChain setup failed: {e}")
+            self.use_langchain = False
+            self._setup_legacy_agents()
+    
+    def _setup_legacy_agents(self):
+        """Setup legacy v3 agents"""
+        # This is already done in __init__, but we can add any legacy-specific setup here
+        pass
+    
+    def analyze_file_langchain(self, filepath: str, query: str):
+        """Analyze file using LangChain multi-agent system"""
+        if not self.use_langchain:
+            return self.agent.run(query, filepath)  # Fallback to v3
+        
+        try:
+            # Use LangChain coordinator
+            result = self.coordinator.comprehensive_analysis(filepath)
+            return self._format_langchain_result(result)
+        except Exception as e:
+            print_warning(f"LangChain analysis failed: {e}")
+            return self.agent.run(query, filepath)  # Fallback to v3
+    
+    def _format_langchain_result(self, result: dict) -> str:
+        """Format LangChain result for display"""
+        output = "🤖 LangChain Multi-Agent Analysis Results\n"
+        output += "=" * 50 + "\n\n"
+        
+        # Security analysis
+        if "security" in result:
+            output += "🔒 Security Analysis:\n"
+            if "error" in result["security"]:
+                output += f"Error: {result['security']['error']}\n"
+            else:
+                output += str(result["security"].get("output", "No security analysis available"))
+            output += "\n\n"
+        
+        # Quality analysis
+        if "quality" in result:
+            output += "📊 Quality Analysis:\n"
+            if "error" in result["quality"]:
+                output += f"Error: {result['quality']['error']}\n"
+            else:
+                output += str(result["quality"].get("output", "No quality analysis available"))
+            output += "\n\n"
+        
+        # Synthesis
+        if "synthesis" in result:
+            output += "🧠 Synthesis:\n"
+            if "error" in result["synthesis"]:
+                output += f"Error: {result['synthesis']['error']}\n"
+            else:
+                output += str(result["synthesis"].get("output", "No synthesis available"))
+        
+        return output
     
     def enhanced_input(self, message: str, completer=None):
         """Enhanced input with auto-completion (no default values)"""
@@ -105,6 +196,13 @@ class CodeAnalysisCLI:
                 print_info(f"Available models: {', '.join(self.llm_client.installed_models)}")
         
         print_success("Team policy loaded from config/team-policy.json")
+        
+        # Show LangChain status
+        if self.use_langchain:
+            print_success("LangChain multi-agent system available")
+        else:
+            print_info("Using legacy v3 architecture (LangChain not available)")
+        
         print_separator()
     
     def analyze_file(self):
@@ -131,8 +229,14 @@ class CodeAnalysisCLI:
             if query.startswith('/'):
                 self.handle_slash_command(query, filepath)
             else:
-                response = self.agent.run(query, filepath)
-                print_header("📊 Analysis Result")
+                # Use LangChain if available, otherwise fallback to v3
+                if self.use_langchain:
+                    response = self.analyze_file_langchain(filepath, query)
+                    print_header("🤖 LangChain Multi-Agent Analysis Result")
+                else:
+                    response = self.agent.run(query, filepath)
+                    print_header("📊 Analysis Result")
+                
                 if ENHANCED_CLI:
                     # Enhanced display with detailed formatting
                     self.display_detailed_analysis(response, filepath)

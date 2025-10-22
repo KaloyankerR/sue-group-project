@@ -4,8 +4,8 @@ Code Analysis Agent
 
 import json
 from typing import Dict, List
-from mcp.server import CodeAnalysisMCPServer
-from llm.ollama_client import OllamaLLMClient
+from src.mcp.server import CodeAnalysisMCPServer
+from src.llm.ollama_client import OllamaLLMClient
 
 
 class CodeAnalysisAgent:
