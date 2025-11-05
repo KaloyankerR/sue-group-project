@@ -3,18 +3,22 @@ Code Analysis Agent
 """
 
 import json
-from typing import Dict, List
+from typing import Dict, List, Optional
 from src.mcp.server import CodeAnalysisMCPServer
 from src.llm.ollama_client import OllamaLLMClient
+from src.core.cache_manager import AnalysisCacheManager
 
 
 class CodeAnalysisAgent:
     """Agent that orchestrates analysis using MCP server and self-hosted LLM"""
     
-    def __init__(self, mcp_server: CodeAnalysisMCPServer, llm_client: OllamaLLMClient):
+    def __init__(self, mcp_server: CodeAnalysisMCPServer, llm_client: OllamaLLMClient, 
+                 enable_cache: bool = True, cache_max_size: int = 100, cache_ttl: int = 3600):
         self.mcp_server = mcp_server
         self.llm_client = llm_client
         self.memory = []
+        self.enable_cache = enable_cache
+        self.cache_manager = AnalysisCacheManager(max_size=cache_max_size, ttl_seconds=cache_ttl) if enable_cache else None
     
     def plan_analysis(self, user_query: str, filepath: str = "sample.py") -> List[tuple]:
         """Decide what tools to call based on user query"""
@@ -35,14 +39,28 @@ class CodeAnalysisAgent:
         
         return plan
     
-    def execute_plan(self, plan: List[tuple], file_content: str = "") -> Dict:
-        """Execute the planned tool calls"""
+    def execute_plan(self, plan: List[tuple], file_content: str = "", user_query: str = "") -> Dict:
+        """Execute the planned tool calls with caching support"""
         results = {}
         
         for tool_name, params in plan:
             if tool_name not in self.mcp_server.tools:
                 continue
             
+            # Check cache first
+            filepath = params.get("filepath", "")
+            cached_result = None
+            
+            if self.enable_cache and self.cache_manager and filepath:
+                analysis_type = self._get_analysis_type_from_tool(tool_name)
+                cached_result = self.cache_manager.get(filepath, analysis_type, user_query)
+                
+                if cached_result:
+                    print(f"  ✓ {tool_name} (cached)")
+                    results[tool_name] = cached_result
+                    continue
+            
+            # Execute tool if not cached
             tool = self.mcp_server.tools[tool_name]
             
             # Fill in file content if needed
@@ -52,8 +70,23 @@ class CodeAnalysisAgent:
             result = tool(**params)
             results[tool_name] = result
             print(f"  ✓ {tool_name}")
+            
+            # Store in cache
+            if self.enable_cache and self.cache_manager and filepath and result.get("success"):
+                analysis_type = self._get_analysis_type_from_tool(tool_name)
+                self.cache_manager.set(filepath, analysis_type, result, user_query)
         
         return results
+    
+    def _get_analysis_type_from_tool(self, tool_name: str) -> str:
+        """Map tool name to analysis type for caching"""
+        tool_mapping = {
+            "run_linter": "linter",
+            "check_policy_compliance": "policy",
+            "analyze_code": "analysis",
+            "read_file": "file_read"
+        }
+        return tool_mapping.get(tool_name, "general")
     
     def synthesize_response(self, results: Dict, user_query: str, stream: bool = True) -> str:
         """Use LLM to synthesize results into detailed response with code blocks"""
@@ -122,9 +155,9 @@ class CodeAnalysisAgent:
         # Plan analysis
         plan = self.plan_analysis(user_query, filepath)
         
-        # Execute tools
+        # Execute tools with caching
         print("📋 Executing tools:")
-        results = self.execute_plan(plan, file_content)
+        results = self.execute_plan(plan, file_content, user_query)
         
         # Get LLM synthesis with streaming
         print("🤖 Generating insights with Ollama...")
@@ -138,3 +171,20 @@ class CodeAnalysisAgent:
         })
         
         return response
+    
+    def get_cache_stats(self) -> Optional[Dict]:
+        """Get cache statistics"""
+        if self.cache_manager:
+            return self.cache_manager.get_stats()
+        return None
+    
+    def invalidate_cache(self, filepath: Optional[str] = None, analysis_type: Optional[str] = None) -> int:
+        """Invalidate cache entries"""
+        if self.cache_manager:
+            return self.cache_manager.invalidate(filepath, analysis_type)
+        return 0
+    
+    def clear_cache(self) -> None:
+        """Clear all cache entries"""
+        if self.cache_manager:
+            self.cache_manager.clear()
