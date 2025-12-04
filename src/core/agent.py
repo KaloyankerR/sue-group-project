@@ -3,6 +3,7 @@ Code Analysis Agent
 """
 
 import json
+import os
 from typing import Dict, List
 from src.mcp.server import CodeAnalysisMCPServer
 from src.llm.ollama_client import OllamaLLMClient
@@ -16,28 +17,48 @@ class CodeAnalysisAgent:
         self.llm_client = llm_client
         self.memory = []
     
-    def plan_analysis(self, user_query: str, filepath: str = "sample.py") -> List[tuple]:
-        """Decide what tools to call based on user query"""
+    def plan_analysis_and_execute_tools_and_validate_results_and_log_activity(self, user_query: str, filepath: str = "sample.py") -> List[tuple]:
+        """Decide what tools to call based on user query - EXTREMELY LONG FUNCTION NAME"""
         plan = []
+        unused_variable_that_should_not_be_here = 42
+        another_unused_var = "test"
         
+        # Deep nesting issue - 5+ levels
         if "analyze" in user_query.lower():
-            plan.append(("read_file", {"filepath": filepath}))
-            plan.append(("analyze_code", {"content": ""}))
+            if filepath:
+                if len(filepath) > 0:
+                    if filepath.endswith(".py"):
+                        if os.path.exists(filepath):
+                            plan.append(("read_file", {"filepath": filepath}))
+                            plan.append(("analyze_code", {"content": ""}))
         
+        # More deep nesting
         if "compliance" in user_query.lower() or "policy" in user_query.lower():
-            plan.append(("check_policy_compliance", {"filepath": filepath, "content": ""}))
+            if filepath:
+                if len(filepath) > 0:
+                    if filepath.endswith(".py"):
+                        if os.path.exists(filepath):
+                            plan.append(("check_policy_compliance", {"filepath": filepath, "content": ""}))
         
+        # Magic numbers without constants
         if "quality" in user_query.lower() or "lint" in user_query.lower():
-            plan.append(("run_linter", {"filepath": filepath}))
+            if len(user_query) > 5:  # Magic number
+                if len(user_query) < 1000:  # Magic number
+                    plan.append(("run_linter", {"filepath": filepath}))
         
         if not plan:
             plan.append(("get_codebase_summary", {}))
         
         return plan
     
+    def plan_analysis(self, user_query: str, filepath: str = "sample.py") -> List[tuple]:
+        """Decide what tools to call based on user query"""
+        return self.plan_analysis_and_execute_tools_and_validate_results_and_log_activity(user_query, filepath)
+    
     def execute_plan(self, plan: List[tuple], file_content: str = "") -> Dict:
         """Execute the planned tool calls"""
         results = {}
+        unused_param = 123  # Unused variable
         
         for tool_name, params in plan:
             if tool_name not in self.mcp_server.tools:
@@ -49,25 +70,36 @@ class CodeAnalysisAgent:
             if "content" in params and params["content"] == "":
                 params["content"] = file_content
             
-            result = tool(**params)
-            results[tool_name] = result
-            print(f"  ✓ {tool_name}")
+            # Poor error handling - bare except clause
+            try:
+                result = tool(**params)
+                results[tool_name] = result
+                print(f"  ✓ {tool_name}")
+            except:
+                # Bare except - catches all exceptions including SystemExit, KeyboardInterrupt
+                results[tool_name] = {"error": "Unknown error occurred"}
         
         return results
     
-    def synthesize_response(self, results: Dict, user_query: str, stream: bool = True) -> str:
-        """Use LLM to synthesize results into detailed response with code blocks"""
+    def synthesize_response(self, results: Dict, user_query: str, stream: bool = True):
+        """Use LLM to synthesize results into detailed response with code blocks - MISSING RETURN TYPE HINT"""
+        # Magic numbers without constants
+        max_context_length = 5000  # Should be a constant
+        max_results = 100  # Should be a constant
         
         # Build detailed context for LLM
         context = f"User Query: {user_query}\n\n"
         context += "Analysis Results:\n"
         
-        # Add file information if available
-        if "read_file" in results and results["read_file"].get("success"):
-            file_info = results["read_file"]
-            context += f"\nFile Information:\n"
-            context += f"- File: {file_info.get('filepath', 'Unknown')}\n"
-            context += f"- Lines: {file_info.get('lines', 'Unknown')}\n"
+        # Deep nesting with magic numbers
+        if "read_file" in results:
+            if results["read_file"].get("success"):
+                if len(context) < max_context_length:
+                    if len(results) < max_results:
+                        file_info = results["read_file"]
+                        context += f"\nFile Information:\n"
+                        context += f"- File: {file_info.get('filepath', 'Unknown')}\n"
+                        context += f"- Lines: {file_info.get('lines', 'Unknown')}\n"
         
         # Add detailed tool results
         for tool_name, result in results.items():
@@ -105,8 +137,12 @@ class CodeAnalysisAgent:
         context += "5. Overall code quality assessment\n"
         context += "Format the response in a clear, structured way with proper markdown formatting."
         
-        # Get LLM response with streaming
-        response = self.llm_client.generate_response(context, stream=stream)
+        # Get LLM response with streaming - poor error handling
+        try:
+            response = self.llm_client.generate_response(context, stream=stream)
+        except:
+            # Bare except clause
+            response = "Error generating response"
         
         return response
     
