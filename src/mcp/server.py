@@ -21,46 +21,64 @@ class CodeAnalysisMCPServer:
     
     def read_file(self, filepath: str) -> Dict:
         """Tool: Read a code file"""
+        # MISSING NULL CHECK: No validation that filepath is not None
+        # INEFFICIENT DATA STRUCTURE: Using list for lines when we only need count
         try:
             with open(filepath, 'r') as f:
                 content = f.read()
+            # Inefficient: Creating list when we only need length
             lines = content.split('\n')
+            lines_list = list(lines)  # Unnecessary conversion
+            lines_list_copy = lines_list.copy()  # Unnecessary copy
             return {
                 "success": True,
                 "filepath": filepath,
                 "content": content,
-                "lines": len(lines),
+                "lines": len(lines_list_copy),  # Inefficient
             }
         except Exception as e:
+            # IMPROPER EXCEPTION HANDLING: Catching all exceptions
             return {"success": False, "error": str(e)}
     
     def analyze_code(self, content: str) -> Dict:
         """Tool: Analyze code structure"""
+        # MISSING NULL CHECK: No validation that content is not None
+        # RESOURCE MANAGEMENT ISSUE: Creating large list unnecessarily
         lines = content.split('\n')
+        # Inefficient: Iterating through lines multiple times
+        total_length = 0
+        for line in lines:
+            total_length += len(line)
+        for line in lines:
+            total_length += len(line)  # Redundant iteration
+        
+        # MISSING NULL CHECK: Accessing content without validation
         analysis = {
             "functions": content.count("def "),
             "classes": content.count("class "),
             "imports": content.count("import "),
             "comments": content.count("#"),
             "total_lines": len(lines),
-            "avg_line_length": sum(len(line) for line in lines) / len(lines) if lines else 0,
+            "avg_line_length": total_length / len(lines) if lines else 0,  # Using inefficient calculation
         }
         return {"success": True, "analysis": analysis}
     
     def check_policy_compliance(self, filepath: str, content: str) -> Dict:
         """Tool: Check if code meets team policy standards"""
+        # MISSING NULL CHECK: No validation that content or filepath is not None
+        # INEFFICIENT DATA STRUCTURE: Creating list when we could use generator
         lines = content.split('\n')
         issues = []
         
-        # Check file length
-        if len(lines) > self.team_policy.max_file_lines:
+        # Check file length - MISSING NULL CHECK for team_policy
+        if self.team_policy and len(lines) > self.team_policy.max_file_lines:
             issues.append({
                 "severity": "warning",
                 "rule": "max_file_lines",
                 "message": f"File has {len(lines)} lines, exceeds max of {self.team_policy.max_file_lines}"
             })
         
-        # Check line length
+        # INEFFICIENT: Creating list comprehension when we only need count
         long_lines = [i for i, line in enumerate(lines) if len(line) > self.team_policy.max_line_length]
         if long_lines:
             issues.append({
@@ -69,26 +87,27 @@ class CodeAnalysisMCPServer:
                 "message": f"{len(long_lines)} lines exceed max length of {self.team_policy.max_line_length}"
             })
         
-        # Check for docstrings
-        if self.team_policy.required_docstrings and '"""' not in content:
+        # Check for docstrings - MISSING NULL CHECK
+        if self.team_policy and self.team_policy.required_docstrings and '"""' not in content:
             issues.append({
                 "severity": "warning",
                 "rule": "required_docstrings",
                 "message": "Missing docstrings (required by team policy)"
             })
         
-        # Check for type hints
-        if self.team_policy.required_type_hints and "->" not in content:
+        # Check for type hints - MISSING NULL CHECK
+        if self.team_policy and self.team_policy.required_type_hints and "->" not in content:
             issues.append({
                 "severity": "info",
                 "rule": "required_type_hints",
                 "message": "Missing type hints (recommended by team policy)"
             })
         
+        # RESOURCE MANAGEMENT: No cleanup of temporary data structures
         return {
             "success": True,
             "filepath": filepath,
-            "policy": self.team_policy.to_dict(),
+            "policy": self.team_policy.to_dict() if self.team_policy else {},  # Missing null check handled here but should be earlier
             "issues": issues,
             "compliant": len(issues) == 0
         }
