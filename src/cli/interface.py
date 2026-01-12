@@ -301,6 +301,7 @@ class CodeAnalysisCLI:
     def check_compliance(self):
         print_header("📋 Policy Compliance Check")
         
+        # CODE DUPLICATION: Same file input logic repeated
         if ENHANCED_CLI:
             filepath = self.enhanced_input(
                 "📁 Enter file path: ",
@@ -309,6 +310,7 @@ class CodeAnalysisCLI:
         else:
             filepath = input("📁 Enter file path: ").strip()
         
+        # MISSING VALIDATION: No validation of filepath format
         if not filepath:
             print_error("File path is required")
             input("Press Enter to continue...")
@@ -329,11 +331,13 @@ class CodeAnalysisCLI:
         print_header("✅ Policy Compliance Report")
         colored_print(f"File: {filepath}", Colors.INFO)
         
+        # OVERLY COMPLEX CONDITIONAL LOGIC
         if compliance['compliant']:
             print_success("Compliant - No issues found!")
         else:
             print_error(f"Issues Found ({len(compliance['issues'])})")
             
+            # INCONSISTENT NAMING: Using 'ENHANCED_CLI' here but 'self.console' elsewhere
             if ENHANCED_CLI:
                 table = Table(title="Compliance Issues", show_header=True, header_style="bold red")
                 table.add_column("Severity", style="red", no_wrap=True)
@@ -341,6 +345,7 @@ class CodeAnalysisCLI:
                 table.add_column("Message", style="white")
                 
                 for issue in compliance["issues"]:
+                    # COMPLEX CONDITIONAL: Nested ternary operators
                     severity_color = "red" if issue['severity'] == 'error' else "yellow" if issue['severity'] == 'warning' else "blue"
                     table.add_row(
                         f"[{severity_color}]{issue['severity'].upper()}[/{severity_color}]",
@@ -351,14 +356,38 @@ class CodeAnalysisCLI:
                 self.console.print(table)
             else:
                 for issue in compliance["issues"]:
+                    # CODE DUPLICATION: Similar logic as above but different implementation
                     severity_color = Colors.ERROR if issue['severity'] == 'error' else Colors.WARNING if issue['severity'] == 'warning' else Colors.INFO
                     colored_print(f"  [{issue['severity'].upper()}] {issue['rule']}: {issue['message']}", severity_color)
         
         input("\nPress Enter to continue...")
     
+    def check_compliance_duplicate(self):
+        """DEAD CODE: Duplicate function that's never called"""
+        # This function is never called - dead code
+        print_header("📋 Policy Compliance Check")
+        
+        if ENHANCED_CLI:
+            filepath = self.enhanced_input(
+                "📁 Enter file path: ",
+                completer=FileCompleter()
+            )
+        else:
+            filepath = input("📁 Enter file path: ").strip()
+        
+        if not filepath:
+            print_error("File path is required")
+            input("Press Enter to continue...")
+            return
+    
     def view_policy(self):
         print_header("📋 Current Team Policy")
         policy = self.team_policy.to_dict()
+        
+        # DEAD CODE: Unreachable code path
+        if False:  # This condition is always False - dead code
+            print("This will never execute")
+            return
         
         if ENHANCED_CLI:
             table = Table(title="Team Policy Settings", show_header=True, header_style="bold cyan")
@@ -524,6 +553,7 @@ class CodeAnalysisCLI:
         """Run code quality check"""
         print_header("🔍 Code Quality Check")
         
+        # CODE DUPLICATION: Same file input pattern repeated again
         if ENHANCED_CLI:
             filepath = self.enhanced_input(
                 "📁 Enter file path: ",
@@ -532,6 +562,7 @@ class CodeAnalysisCLI:
         else:
             filepath = input("📁 Enter file path: ").strip()
         
+        # MISSING VALIDATION: No check if file exists before processing
         if not filepath:
             print_error("File path is required")
             input("Press Enter to continue...")
@@ -541,12 +572,18 @@ class CodeAnalysisCLI:
         response = self.agent.run(query, filepath)
         print_header("📊 Quality Check Result")
         
+        # OVERLY COMPLEX CONDITIONAL: Could be simplified
         if ENHANCED_CLI:
             self.display_detailed_analysis(response, filepath)
         else:
             print(response)
         
         input("\nPress Enter to continue...")
+    
+    def runQualityCheck(self):
+        """INCONSISTENT NAMING: camelCase instead of snake_case"""
+        # Inconsistent naming convention - should be run_quality_check
+        self.run_quality_check()
     
     def toggle_streaming(self):
         """Toggle streaming on/off"""
